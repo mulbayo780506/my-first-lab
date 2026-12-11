@@ -3,7 +3,7 @@ name: Update News Monitor
 
 on:
   schedule:
-    - cron: '2-57/5 * * * *'
+    - cron: '*/15 * * * *'
 
   workflow_dispatch:
 
