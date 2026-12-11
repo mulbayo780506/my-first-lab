@@ -19,6 +19,7 @@
   a:hover { text-decoration: underline; color: #1a73e8; }
   .pub { font-size: 12px; color: #888; margin-left: 6px; }
   .loading { color: #888; font-size: 14px; }
+  .err { color: #d93025; font-size: 13px; }
 </style>
 </head>
 <body>
@@ -32,50 +33,72 @@
 <div id="container"></div>
 
 <script>
-const KEYWORDS = ["춘천","춘천 수열에너지", "강원 수열클러스터", "한국수자원공사", "급등", "속보", "데이터센터"];
+const KEYWORDS = ["춘천", "춘천 수열에너지", "강원 수열클러스터", "한국수자원공사", "급등", "속보", "데이터센터"];
 
 function pad(n) { return String(n).padStart(2, '0'); }
 
-function formatNowKST() {
-  const now = new Date();
-  return `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())} 기준`;
+function formatDate(d) {
+  if (isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-function formatPubDateKST(pubDateStr) {
-  if (!pubDateStr) return '';
-  // rss2json은 UTC("YYYY-MM-DD HH:MM:SS")로 반환하므로 UTC로 파싱 후 한국시간(+9시간) 변환
-  const utcDate = new Date(pubDateStr.replace(' ', 'T') + 'Z');
-  if (isNaN(utcDate.getTime())) return pubDateStr.slice(0, 16);
-  const kst = new Date(utcDate.getTime() + 9 * 60 * 60 * 1000);
-  return `${kst.getUTCFullYear()}-${pad(kst.getUTCMonth()+1)}-${pad(kst.getUTCDate())} ${pad(kst.getUTCHours())}:${pad(kst.getUTCMinutes())}`;
+function formatNow() {
+  const now = new Date();
+  return `${formatDate(now)}:${pad(now.getSeconds())} 기준`;
+}
+
+// 1순위: allorigins 프록시로 구글 뉴스 XML 직접 파싱 (캐시 우회, 갯수 제한 없음)
+async function fetchViaXML(rssUrl) {
+  const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(rssUrl)}&_=${Date.now()}`;
+  const res = await fetch(proxyUrl);
+  if (!res.ok) throw new Error('XML 프록시 응답 오류');
+  const xmlText = await res.text();
+  const doc = new DOMParser().parseFromString(xmlText, 'text/xml');
+  const nodes = Array.from(doc.querySelectorAll('item'));
+  if (nodes.length === 0) throw new Error('파싱된 기사 없음');
+  return nodes.map(node => ({
+    title: node.querySelector('title')?.textContent || '',
+    link: node.querySelector('link')?.textContent || '',
+    date: new Date(node.querySelector('pubDate')?.textContent || '')
+  }));
+}
+
+// 2순위(예비): rss2json API 사용
+async function fetchViaRss2Json(rssUrl) {
+  const apiUrl = `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(rssUrl)}`;
+  const res = await fetch(apiUrl);
+  const data = await res.json();
+  if (data.status !== 'ok' || !data.items) throw new Error(data.message || 'rss2json 오류');
+  return data.items.map(item => ({
+    title: item.title,
+    link: item.link,
+    date: new Date((item.pubDate || '').replace(' ', 'T') + 'Z')
+  }));
 }
 
 async function fetchKeyword(kw, boxEl) {
-  // when:7d 를 붙여 최근 7일 내 기사 위주로 검색 (더 넓게 보려면 when:30d로 변경)
-  const query = `${kw} when:7d`;
-  const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=ko&gl=KR&ceid=KR:ko`;
-  const apiUrl = `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(rssUrl)}`;
+  const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(kw)}&hl=ko&gl=KR&ceid=KR:ko`;
+  let items = [];
   try {
-    const res = await fetch(apiUrl, { cache: 'no-store' });
-    const data = await res.json();
-    if (data.status === 'ok' && data.items.length > 0) {
-      // 발행일시 기준 내림차순(최신순) 강제 정렬
-      const sorted = data.items.sort((a, b) => {
-        const da = new Date((a.pubDate || '').replace(' ', 'T') + 'Z').getTime() || 0;
-        const db = new Date((b.pubDate || '').replace(' ', 'T') + 'Z').getTime() || 0;
-        return db - da;
-      });
-      const itemsHtml = sorted.slice(0, 7).map(item => {
-        const pubKST = formatPubDateKST(item.pubDate);
-        return `<li><a href="${item.link}" target="_blank" rel="noopener">${item.title}</a><span class="pub">(${pubKST})</span></li>`;
-      }).join('');
-      boxEl.innerHTML = `<h2>#${kw}</h2><ul>${itemsHtml}</ul>`;
-    } else {
-      boxEl.innerHTML = `<h2>#${kw}</h2><p class="loading">최근 7일 내 검색된 기사가 없습니다.</p>`;
+    items = await fetchViaXML(rssUrl);
+  } catch (e1) {
+    try {
+      items = await fetchViaRss2Json(rssUrl);
+    } catch (e2) {
+      boxEl.innerHTML = `<h2>#${kw}</h2><p class="err">수집 실패 (${e2.message})</p>`;
+      return;
     }
-  } catch (e) {
-    boxEl.innerHTML = `<h2>#${kw}</h2><p class="loading">불러오기 실패 (잠시 후 다시 시도해 주세요)</p>`;
   }
+
+  // 최신순 강제 정렬
+  items.sort((a, b) => (b.date.getTime() || 0) - (a.date.getTime() || 0));
+
+  const html = items.slice(0, 7).map(item => {
+    const pubStr = formatDate(item.date);
+    return `<li><a href="${item.link}" target="_blank" rel="noopener">${item.title}</a><span class="pub">(${pubStr})</span></li>`;
+  }).join('');
+
+  boxEl.innerHTML = `<h2>#${kw}</h2><ul>${html}</ul>`;
 }
 
 async function loadAllNews() {
@@ -83,16 +106,20 @@ async function loadAllNews() {
   container.innerHTML = '';
   document.getElementById('update-time').textContent = '실시간 수집 중...';
 
-  const tasks = KEYWORDS.map(kw => {
+  const boxes = KEYWORDS.map(kw => {
     const box = document.createElement('div');
     box.className = 'box';
-    box.innerHTML = `<h2>#${kw}</h2><p class="loading">최신 뉴스 불러오는 중...</p>`;
+    box.innerHTML = `<h2>#${kw}</h2><p class="loading">불러오는 중...</p>`;
     container.appendChild(box);
-    return fetchKeyword(kw, box);
+    return { kw, box };
   });
 
-  await Promise.all(tasks);
-  document.getElementById('update-time').textContent = '업데이트: ' + formatNowKST();
+  // 차단 방지를 위해 순차적으로 요청
+  for (const { kw, box } of boxes) {
+    await fetchKeyword(kw, box);
+  }
+
+  document.getElementById('update-time').textContent = '업데이트: ' + formatNow();
 }
 
 loadAllNews();
