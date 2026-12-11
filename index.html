@@ -1,128 +1,465 @@
+
 <!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>실시간 키워드 뉴스 모니터링</title>
+
 <style>
-  body { font-family: 'Malgun Gothic', sans-serif; max-width: 900px; margin: 30px auto; padding: 0 20px; background: #f8f9fa; color: #222; }
-  h1 { font-size: 22px; border-bottom: 2px solid #2c3e50; padding-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
-  .controls { display: flex; align-items: center; gap: 10px; }
-  .time { font-size: 13px; color: #666; font-weight: normal; }
-  button { background: #1a73e8; color: #fff; border: none; border-radius: 5px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
-  button:hover { background: #1557b0; }
-  .box { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 16px 20px; margin-bottom: 20px; }
-  h2 { font-size: 17px; color: #1a73e8; margin-top: 0; }
-  ul { padding-left: 18px; margin: 0; }
-  li { margin-bottom: 10px; line-height: 1.5; }
-  a { text-decoration: none; color: #111; font-weight: 500; }
-  a:hover { text-decoration: underline; color: #1a73e8; }
-  .pub { font-size: 12px; color: #888; margin-left: 6px; }
-  .loading { color: #888; font-size: 14px; }
-  .err { color: #d93025; font-size: 13px; }
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+  max-width: 1500px;
+  margin: 24px auto;
+  padding: 0 20px;
+  background: #f1f4f8;
+  color: #222;
+}
+
+header {
+  background: #172b4d;
+  color: white;
+  padding: 24px;
+  border-radius: 12px;
+  margin-bottom: 20px;
+}
+
+h1 {
+  font-size: 23px;
+  margin: 0 0 10px;
+}
+
+.subtitle {
+  color: #bac9df;
+  font-size: 13px;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+button, select {
+  border: none;
+  border-radius: 6px;
+  padding: 9px 14px;
+  font-size: 13px;
+}
+
+button {
+  background: #2878ea;
+  color: white;
+  cursor: pointer;
+}
+
+button:hover { background: #1557b0; }
+button:disabled { opacity: 0.5; cursor: wait; }
+
+select {
+  background: white;
+  color: #222;
+}
+
+.status {
+  font-size: 12px;
+  padding: 6px 10px;
+  border-radius: 5px;
+  background: #334867;
+}
+
+.status.ok { background: #197246; }
+.status.warn { background: #a36c00; }
+.status.error { background: #b42318; }
+
+#summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.summary-card {
+  background: white;
+  border: 1px solid #dce2e9;
+  border-radius: 9px;
+  padding: 15px;
+}
+
+.summary-label {
+  font-size: 12px;
+  color: #687789;
+}
+
+.summary-value {
+  margin-top: 6px;
+  font-size: 21px;
+  font-weight: bold;
+  color: #172b4d;
+}
+
+#container {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.box {
+  background: white;
+  border: 1px solid #dce2e9;
+  border-radius: 9px;
+  padding: 18px;
+}
+
+h2 {
+  margin: 0 0 12px;
+  font-size: 17px;
+  color: #1763bd;
+  padding-bottom: 10px;
+  border-bottom: 2px solid #e8eef6;
+}
+
+ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+li {
+  padding: 12px 0;
+  border-bottom: 1px solid #edf0f3;
+  line-height: 1.6;
+}
+
+li:last-child { border-bottom: none; }
+
+a {
+  text-decoration: none;
+  color: #17202a;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+a:hover {
+  color: #1763bd;
+  text-decoration: underline;
+}
+
+.meta {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #7d8793;
+}
+
+.new {
+  display: inline-block;
+  font-size: 10px;
+  color: white;
+  background: #e53935;
+  padding: 1px 5px;
+  border-radius: 3px;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+.empty {
+  color: #888;
+  font-size: 13px;
+}
+
+footer {
+  text-align: center;
+  color: #87919d;
+  font-size: 12px;
+  margin: 24px 0;
+  line-height: 1.7;
+}
+
+@media (min-width: 1200px) {
+  #container {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  body { padding: 0 12px; margin: 12px auto; }
+  header { padding: 18px; }
+  h1 { font-size: 19px; }
+  #container { grid-template-columns: 1fr; }
+  #summary { gap: 6px; }
+  .summary-card { padding: 10px; }
+  .summary-value { font-size: 15px; }
+}
 </style>
 </head>
+
 <body>
-<h1>
-  <span>키워드 뉴스 모니터링 (최신순)</span>
-  <div class="controls">
-    <span class="time" id="update-time">불러오는 중...</span>
-    <button onclick="loadAllNews()">지금 새로고침</button>
+
+<header>
+  <h1>키워드 뉴스 모니터링</h1>
+  <div class="subtitle">
+    Google News · 최신순 · 한국시간 기준
   </div>
-</h1>
-<div id="container"></div>
+
+  <div class="controls">
+    <button id="refresh-btn" onclick="loadNews()">
+      지금 새로고침
+    </button>
+
+    <select id="period" onchange="renderNews()">
+      <option value="168">최근 7일</option>
+      <option value="24">최근 24시간</option>
+      <option value="6">최근 6시간</option>
+      <option value="1">최근 1시간</option>
+    </select>
+
+    <span id="status" class="status">연결 중</span>
+  </div>
+</header>
+
+<div id="summary">
+  <div class="summary-card">
+    <div class="summary-label">모니터링 키워드</div>
+    <div class="summary-value" id="keyword-count">7개</div>
+  </div>
+
+  <div class="summary-card">
+    <div class="summary-label">표시 기사</div>
+    <div class="summary-value" id="article-count">-</div>
+  </div>
+
+  <div class="summary-card">
+    <div class="summary-label">최종 수집 시간 (KST)</div>
+    <div class="summary-value" id="update-time">-</div>
+  </div>
+</div>
+
+<main id="container">
+  <p class="empty">뉴스 데이터를 불러오는 중입니다.</p>
+</main>
+
+<footer>
+  뉴스 수집: GitHub Actions / 목표 5분 간격<br>
+  화면 자동 갱신: 1분 간격<br>
+  실제 뉴스 반영 시간은 원본 RSS 및 서버 상태에 따라 달라질 수 있습니다.
+</footer>
 
 <script>
-const KEYWORDS = ["춘천", "춘천 수열에너지", "강원 수열클러스터", "한국수자원공사", "급등", "속보", "데이터센터"];
+const MAX_ARTICLES = 7;
+const REFRESH_INTERVAL = 60 * 1000;
 
-function pad(n) { return String(n).padStart(2, '0'); }
+let currentData = null;
+let loading = false;
 
-function formatDate(d) {
-  if (isNaN(d.getTime())) return '';
-  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+function formatDate(value, short = false) {
+  const date = new Date(value);
+
+  if (!Number.isFinite(date.getTime())) {
+    return '시간 미확인';
+  }
+
+  return new Intl.DateTimeFormat('ko-KR', {
+    timeZone: 'Asia/Seoul',
+    ...(short ? {} : { year: 'numeric' }),
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23'
+  }).format(date);
 }
 
-function formatNow() {
-  const now = new Date();
-  return `${formatDate(now)}:${pad(now.getSeconds())} 기준`;
+function setStatus(message, type = '') {
+  const status = document.getElementById('status');
+  status.textContent = message;
+  status.className = 'status ' + type;
 }
 
-// 1순위: allorigins 프록시로 구글 뉴스 XML 직접 파싱 (캐시 우회, 갯수 제한 없음)
-async function fetchViaXML(rssUrl) {
-  const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(rssUrl)}&_=${Date.now()}`;
-  const res = await fetch(proxyUrl);
-  if (!res.ok) throw new Error('XML 프록시 응답 오류');
-  const xmlText = await res.text();
-  const doc = new DOMParser().parseFromString(xmlText, 'text/xml');
-  const nodes = Array.from(doc.querySelectorAll('item'));
-  if (nodes.length === 0) throw new Error('파싱된 기사 없음');
-  return nodes.map(node => ({
-    title: node.querySelector('title')?.textContent || '',
-    link: node.querySelector('link')?.textContent || '',
-    date: new Date(node.querySelector('pubDate')?.textContent || '')
-  }));
+function updateStatus() {
+  if (!currentData) return;
+
+  const age = Math.max(
+    0,
+    Math.floor(
+      (Date.now() - new Date(currentData.updated_at).getTime())
+      / 60000
+    )
+  );
+
+  if (age >= 15) {
+    setStatus('수집 지연 · ' + age + '분 전', 'warn');
+  } else {
+    setStatus('정상 · ' + age + '분 전 수집', 'ok');
+  }
 }
 
-// 2순위(예비): rss2json API 사용
-async function fetchViaRss2Json(rssUrl) {
-  const apiUrl = `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(rssUrl)}`;
-  const res = await fetch(apiUrl);
-  const data = await res.json();
-  if (data.status !== 'ok' || !data.items) throw new Error(data.message || 'rss2json 오류');
-  return data.items.map(item => ({
-    title: item.title,
-    link: item.link,
-    date: new Date((item.pubDate || '').replace(' ', 'T') + 'Z')
-  }));
-}
+function createArticle(item) {
+  const li = document.createElement('li');
 
-async function fetchKeyword(kw, boxEl) {
-  const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(kw)}&hl=ko&gl=KR&ceid=KR:ko`;
-  let items = [];
+  const age = Date.now() - new Date(item.date).getTime();
+
+  if (age >= 0 && age <= 30 * 60 * 1000) {
+    const badge = document.createElement('span');
+    badge.className = 'new';
+    badge.textContent = 'NEW';
+    li.appendChild(badge);
+  }
+
+  const link = document.createElement('a');
+  link.textContent = item.title;
+
   try {
-    items = await fetchViaXML(rssUrl);
-  } catch (e1) {
-    try {
-      items = await fetchViaRss2Json(rssUrl);
-    } catch (e2) {
-      boxEl.innerHTML = `<h2>#${kw}</h2><p class="err">수집 실패 (${e2.message})</p>`;
-      return;
+    const url = new URL(item.link);
+
+    if (['http:', 'https:'].includes(url.protocol)) {
+      link.href = url.href;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
     }
+  } catch (error) {
+    console.warn('잘못된 기사 주소', item.link);
   }
 
-  // 최신순 강제 정렬
-  items.sort((a, b) => (b.date.getTime() || 0) - (a.date.getTime() || 0));
+  li.appendChild(link);
 
-  const html = items.slice(0, 7).map(item => {
-    const pubStr = formatDate(item.date);
-    return `<li><a href="${item.link}" target="_blank" rel="noopener">${item.title}</a><span class="pub">(${pubStr})</span></li>`;
-  }).join('');
+  const meta = document.createElement('div');
+  meta.className = 'meta';
+  meta.textContent =
+    (item.source || '언론사 미확인') +
+    ' · ' + formatDate(item.date);
 
-  boxEl.innerHTML = `<h2>#${kw}</h2><ul>${html}</ul>`;
+  li.appendChild(meta);
+
+  return li;
 }
 
-async function loadAllNews() {
+function renderNews() {
+  if (!currentData) return;
+
+  const hours = Number(
+    document.getElementById('period').value
+  );
+
+  const cutoff = Date.now() - hours * 3600000;
+
   const container = document.getElementById('container');
-  container.innerHTML = '';
-  document.getElementById('update-time').textContent = '실시간 수집 중...';
+  const fragment = document.createDocumentFragment();
 
-  const boxes = KEYWORDS.map(kw => {
-    const box = document.createElement('div');
+  let total = 0;
+
+  for (const group of currentData.groups) {
+    const box = document.createElement('section');
     box.className = 'box';
-    box.innerHTML = `<h2>#${kw}</h2><p class="loading">불러오는 중...</p>`;
-    container.appendChild(box);
-    return { kw, box };
-  });
 
-  // 차단 방지를 위해 순차적으로 요청
-  for (const { kw, box } of boxes) {
-    await fetchKeyword(kw, box);
+    const heading = document.createElement('h2');
+    heading.textContent = '#' + group.keyword;
+    box.appendChild(heading);
+
+    const articles = group.items
+      .filter(item => new Date(item.date).getTime() >= cutoff)
+      .sort((a, b) => new Date(b.date) - new Date(a.date))
+      .slice(0, MAX_ARTICLES);
+
+    total += articles.length;
+
+    if (articles.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'empty';
+      empty.textContent = '해당 기간에 수집된 기사가 없습니다.';
+      box.appendChild(empty);
+    } else {
+      const ul = document.createElement('ul');
+
+      articles.forEach(item => {
+        ul.appendChild(createArticle(item));
+      });
+
+      box.appendChild(ul);
+    }
+
+    fragment.appendChild(box);
   }
 
-  document.getElementById('update-time').textContent = '업데이트: ' + formatNow();
+  container.replaceChildren(fragment);
+
+  document.getElementById('keyword-count').textContent =
+    currentData.groups.length + '개';
+
+  document.getElementById('article-count').textContent =
+    total + '건';
+
+  document.getElementById('update-time').textContent =
+    formatDate(currentData.updated_at, true);
+
+  updateStatus();
 }
 
-loadAllNews();
+async function loadNews() {
+  if (loading) return;
+
+  loading = true;
+
+  const button = document.getElementById('refresh-btn');
+  button.disabled = true;
+
+  setStatus('데이터 확인 중');
+
+  try {
+    const response = await fetch(
+      './news.json?t=' + Date.now(),
+      {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(15000)
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error('HTTP ' + response.status);
+    }
+
+    const data = await response.json();
+
+    if (
+      !Array.isArray(data.groups) ||
+      !Number.isFinite(new Date(data.updated_at).getTime())
+    ) {
+      throw new Error('뉴스 데이터 형식 오류');
+    }
+
+    currentData = data;
+    renderNews();
+
+  } catch (error) {
+    console.error(error);
+
+    setStatus('갱신 실패 · 기존 데이터 유지', 'error');
+
+    if (!currentData) {
+      document.getElementById('container').textContent =
+        '뉴스 데이터를 불러올 수 없습니다. ' +
+        'GitHub Actions 실행 상태를 확인하세요.';
+    }
+
+  } finally {
+    loading = false;
+    button.disabled = false;
+  }
+}
+
+loadNews();
+
+setInterval(loadNews, REFRESH_INTERVAL);
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) loadNews();
+});
 </script>
+
 </body>
 </html>
